@@ -27,21 +27,22 @@ fun Modifier.lucidaMask(): Modifier = marker(MarkerRole.MASK)
 fun Modifier.lucidaUnmask(): Modifier = marker(MarkerRole.UNMASK)
 
 // Compose content is not in the View tree, so the modifier also reports its bounds to MarkerRegistry for the walker.
-private fun Modifier.marker(role: MarkerRole): Modifier = composed {
+private fun Modifier.marker(role: MarkerRole): Modifier =
+    semantics { lucidaReplayRole = role.name }.screenRegion(MarkerRegistry::remove) { owner, r -> MarkerRegistry.set(owner, MarkerRegion(role, r)) }
+
+/** Reports this composable's bounds in screen dp to [set] on every layout and calls [remove] when it leaves composition. */
+internal fun Modifier.screenRegion(remove: (Any) -> Unit, set: (Any, MaskRect) -> Unit): Modifier = composed {
     val owner = remember { Any() }
     val density = LocalDensity.current.density
     val view = LocalView.current
-    DisposableEffect(owner) { onDispose { MarkerRegistry.remove(owner) } }
-    this.semantics { lucidaReplayRole = role.name }.onGloballyPositioned { c ->
+    DisposableEffect(owner) { onDispose { remove(owner) } }
+    onGloballyPositioned { c ->
         val b = c.boundsInWindow()
-        // The registry holds screen coordinates: add this window's origin on screen (non-zero for dialogs and inset windows).
+        // Registries hold screen coordinates: add this window's origin on screen (non-zero for dialogs and inset windows).
         val onScreen = IntArray(2).also(view::getLocationOnScreen)
         val inWindow = IntArray(2).also(view::getLocationInWindow)
         val left = b.left + onScreen[0] - inWindow[0]
         val top = b.top + onScreen[1] - inWindow[1]
-        MarkerRegistry.set(
-            owner,
-            MarkerRegion(role, MaskRect(Math.round(left / density), Math.round(top / density), Math.round(b.width / density), Math.round(b.height / density))),
-        )
+        set(owner, MaskRect(Math.round(left / density), Math.round(top / density), Math.round(b.width / density), Math.round(b.height / density)))
     }
 }

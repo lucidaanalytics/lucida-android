@@ -135,10 +135,16 @@ class CoreTest {
         t.core.capture("z")
         assertEquals(mapOf("company" to "acme"), seen.last()["\$groups"])
         assertEquals("pro", props()["plan"])
+        val device = props()["\$device_id"] as String
+        assertEquals(36, device.length)
         t.core.reset()
         assertNotEquals("u2", t.core.distinctId)
         t.core.capture("after")
         assertFalse(seen.last().containsKey("\$groups"))
+        assertEquals(device, props()["\$device_id"], "survives reset")
+        t.core.reset(resetDeviceId = true)
+        t.core.capture("new_device")
+        assertNotEquals(device, props()["\$device_id"])
     }
 
     @Test fun sessionRotatesAfter30MinIdle() {
@@ -168,6 +174,23 @@ class CoreTest {
         assertEquals(sid, (lc.core.capture("e")!!["properties"] as Obj)["\$session_id"])
         now += 31 * 60_000
         assertNotEquals(sid, lc.sessionId)
+    }
+
+    @Test fun manualSessionStartAndEnd() {
+        val lc = Lucida(
+            CoreConfig(
+                apiKey = "lc_pk_x", apiHost = "https://ingest.test/", http = FakeHttp(), store = MemoryStore(), clock = { 1_760_000_000_000L },
+                queue = { QueueConfig(it, "lc_pk_x", flushAt = 100, flushIntervalMs = 60_000, random = { 0.0 }) },
+            ),
+            appVersion = "1.0",
+        )
+        val first = lc.sessionId
+        assertEquals(first, lc.sessionId)
+        lc.startSession()
+        val second = lc.sessionId
+        assertNotEquals(first, second)
+        lc.endSession()
+        assertNotEquals(second, lc.sessionId)
     }
 
     @Test fun screenView() {

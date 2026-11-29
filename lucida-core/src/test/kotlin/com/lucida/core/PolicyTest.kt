@@ -274,6 +274,34 @@ class AutocaptureTest {
         repeat(4) { off.tap(listOf(el("b")), 1.0, 1.0) }
         assertEquals(1, names.count { it == "\$rageclick" })
     }
+
+    @Test fun composeTagsBuildChainInnermostFirstAndHonourFlags() {
+        val cfg = AutocaptureConfig(enabled = true, propsAllowList = setOf("sku"))
+        val card = AutocaptureTag(MaskRect(0, 0, 200, 200), "card")
+        val buy = AutocaptureTag(MaskRect(10, 10, 50, 20), "Buy", mapOf("sku" to "A1"))
+        val chain = AutocaptureTags.chain(listOf(card, buy), 20.0, 15.0, cfg)
+        assertEquals(listOf("Buy", "card"), chain.map { it.name })
+        assertEquals(listOf("card"), AutocaptureTags.chain(listOf(card, buy), 100.0, 100.0, cfg).map { it.name })
+        val names = mutableListOf<String>()
+        val c = core()
+        c.onCaptured { names.add(it["event"] as String) }
+        val a = Autocapture(c, cfg)
+        val e = a.tap(chain, 20.0, 15.0)!!
+
+        @Suppress("UNCHECKED_CAST")
+        val els = props(e)["\$elements"] as List<Obj>
+        assertEquals("A1", els[0]["attr__sku"])
+        assertEquals("Buy", props(e)["\$el_text"])
+        val noCap = AutocaptureTags.chain(listOf(card, AutocaptureTag(MaskRect(0, 0, 100, 100), noCapture = true)), 5.0, 5.0, cfg)
+        assertNull(a.tap(noCap, 5.0, 5.0))
+        val noRage = AutocaptureTags.chain(listOf(buy, AutocaptureTag(MaskRect(0, 0, 100, 100), noRageTap = true)), 20.0, 15.0, cfg)
+        repeat(4) { a.tap(noRage, 20.0, 15.0) }
+        assertEquals(0, names.count { it == "\$rageclick" })
+        assertEquals(5, names.count { it == "\$autocapture" })
+        @Suppress("UNCHECKED_CAST")
+        val kept = props(a.tap(noRage, 20.0, 15.0))["\$elements"] as List<Obj>
+        assertEquals(listOf("Buy"), kept.map { it["tag_name"] })
+    }
 }
 
 class ReplayOptionsTest {
